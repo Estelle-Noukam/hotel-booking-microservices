@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Hôtel - Microservices</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<nav class="navbar">
+    <div class="brand">🏨 Hôtel</div>
+    <a onclick="showPage('home')">Accueil</a>
+    <a onclick="showPage('rooms')">Chambres</a>
+    <a onclick="showPage('search')">Recherche</a>
+    <a onclick="showPage('booking')">Réserver</a>
+    <a onclick="showPage('mybookings')">Mes réservations</a>
+
+    <div class="user">
+        👤 Estelle Noukam
+        <button>Déconnexion</button>
+    </div>
+</nav>
+
+<main class="container">
+
+    <section id="home" class="page active">
+        <h1>Bienvenue dans votre plateforme de réservation</h1>
+        <div class="hotel-icon">🏨</div>
+    </section>
+
+    <section id="rooms" class="page">
+        <h1>🏨 Chambres disponibles</h1>
+        <div id="rooms-list" class="grid"></div>
+    </section>
+
+    <section id="search" class="page">
+        <h1>🔎 Rechercher des chambres disponibles</h1>
+
+        <div class="search-box">
+            <div>
+                <label>Date de début</label>
+                <input type="date" id="search-checkin">
+            </div>
+
+            <div>
+                <label>Date de fin</label>
+                <input type="date" id="search-checkout">
+            </div>
+
+            <button onclick="searchRooms()">Rechercher</button>
+        </div>
+
+        <div id="search-result" class="info-box">
+            Aucune recherche effectuée.
+        </div>
+    </section>
+
+    <section id="booking" class="page">
+        <h1>🏨 Réserver une chambre</h1>
+
+        <div class="form-card">
+            <label>Choisir une chambre</label>
+            <select id="booking-room-id"></select>
+
+            <label>Date de début</label>
+            <input type="date" id="booking-checkin">
+
+            <label>Date de fin</label>
+            <input type="date" id="booking-checkout">
+
+            <button class="green" onclick="createBooking()">Confirmer la réservation</button>
+
+            <p id="booking-result"></p>
+        </div>
+    </section>
+
+    <section id="mybookings" class="page">
+        <h1>🗓️ Mes réservations</h1>
+        <div id="bookings-list" class="grid"></div>
+    </section>
+
+</main>
+
+<script>
+const AUTH_API = "http://127.0.0.1:5001";
+const ROOM_API = "http://192.168.49.2:32080";
+const BOOKING_API = "http://192.168.49.2:32680";
+const SEARCH_API = "http://192.168.49.2:32563";
+
+function showPage(id) {
+    document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+
+    if (id === "rooms") loadRooms();
+    if (id === "booking") loadRoomsForSelect();
+    if (id === "mybookings") loadBookings();
+}
+
+async function loadRooms() {
+    const response = await fetch(`${ROOM_API}/rooms`);
+    const rooms = await response.json();
+
+    const container = document.getElementById("rooms-list");
+    container.innerHTML = "";
+
+    if (rooms.length === 0) {
+        container.innerHTML = "<div class='info-box'>Aucune chambre trouvée.</div>";
+        return;
+    }
+
+    rooms.forEach(room => {
+        container.innerHTML += `
+            <div class="card">
+                <h2>Chambre ${room.id}</h2>
+                <p><strong>Type :</strong> ${room.type}</p>
+                <p><strong>Capacité :</strong> ${room.capacity} personnes</p>
+                <p><strong>Prix :</strong> <span class="price">${room.price}.0$</span></p>
+                <button onclick="showPage('booking')">Réserver maintenant</button>
+            </div>
+        `;
+    });
+}
+
+async function loadRoomsForSelect() {
+    const response = await fetch(`${ROOM_API}/rooms`);
+    const rooms = await response.json();
+
+    const select = document.getElementById("booking-room-id");
+    select.innerHTML = "";
+
+    rooms.forEach(room => {
+        select.innerHTML += `
+            <option value="${room.id}">
+                Chambre ${room.id} - ${room.type} (${room.price}.0$)
+            </option>
+        `;
+    });
+}
+
+async function searchRooms() {
+    const checkin = document.getElementById("search-checkin").value;
+    const checkout = document.getElementById("search-checkout").value;
+
+    const response = await fetch(`${SEARCH_API}/search?checkin_date=${checkin}&checkout_date=${checkout}`);
+    const data = await response.json();
+
+    const result = document.getElementById("search-result");
+
+    if (!data.available_rooms || data.available_rooms.length === 0) {
+        result.innerHTML = "Aucune chambre trouvée. Essayez d’autres dates.";
+        return;
+    }
+
+    result.innerHTML = data.available_rooms.map(room => `
+        <div class="card">
+            <h2>Chambre ${room.id}</h2>
+            <p><strong>Type :</strong> ${room.type}</p>
+            <p><strong>Capacité :</strong> ${room.capacity} personnes</p>
+            <p><strong>Prix :</strong> ${room.price}.0$</p>
+        </div>
+    `).join("");
+}
+
+async function createBooking() {
+    const user_id = 1;
+    const room_id = parseInt(document.getElementById("booking-room-id").value);
+    const checkin_date = document.getElementById("booking-checkin").value;
+    const checkout_date = document.getElementById("booking-checkout").value;
+
+    const response = await fetch(`${BOOKING_API}/bookings`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({user_id, room_id, checkin_date, checkout_date})
+    });
+
+    const data = await response.json();
+    document.getElementById("booking-result").innerText = data.error || "Réservation confirmée";
+}
+
+async function loadBookings() {
+    const response = await fetch(`${BOOKING_API}/bookings`);
+    const bookings = await response.json();
+
+    const container = document.getElementById("bookings-list");
+    container.innerHTML = "";
+
+    if (bookings.length === 0) {
+        container.innerHTML = "<div class='info-box'>Aucune réservation trouvée.</div>";
+        return;
+    }
+
+    bookings.forEach(booking => {
+        container.innerHTML += `
+            <div class="card">
+                <h2>🏨 Chambre ${booking.room_id}</h2>
+                <p><strong>Début :</strong> ${booking.checkin_date}</p>
+                <p><strong>Fin :</strong> ${booking.checkout_date}</p>
+                <span class="badge">${booking.status}</span>
+            </div>
+        `;
+    });
+}
+</script>
+
+</body>
+</html>
